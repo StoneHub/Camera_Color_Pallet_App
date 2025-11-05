@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(android-studio-scaffold)",
+      "WebSearch",
+      "Bash(chmod:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
