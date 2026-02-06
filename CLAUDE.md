@@ -4,128 +4,125 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**CameraColorPallet** is an Android application built with Kotlin that appears to be designed for camera-based color palette functionality. This is a fresh Android Studio project using modern Android development practices.
+**CameraColorPallet** is an Android app that uses the device camera to capture scenes and extract color palettes using the AndroidX Palette library. Users point their camera, tap capture, and get a breakdown of dominant colors (vibrant, muted, light/dark variants) with hex values.
 
-- **Package name**: `com.stonecode.cameracolorpallet`
+- **Package**: `com.stonecode.cameracolorpallet`
 - **Language**: Kotlin
-- **Min SDK**: 24 (Android 7.0)
-- **Target SDK**: 36
-- **Build system**: Gradle with Kotlin DSL
-- **Java version**: 11
+- **UI**: Jetpack Compose + Material 3
+- **Camera**: CameraX (camera2 backend)
+- **Color extraction**: AndroidX Palette KTX
+- **Min SDK**: 24 (Android 7.0) | **Target SDK**: 36
+- **Build system**: Gradle 8.13 with Kotlin DSL
+- **JVM target**: 11
+- **AGP**: 8.13.0 | **Kotlin**: 2.0.21
 
-## Build Configuration
+## Build Commands
 
-### Version Catalog (gradle/libs.versions.toml)
-This project uses Gradle's version catalog for dependency management. Key versions:
-- Android Gradle Plugin: 8.13.0
-- Kotlin: 2.0.21
-- Core dependencies managed via `libs.versions.toml`
-
-### Build Commands
-
-**Build the project:**
 ```bash
-./gradlew build
-```
-
-**Clean build:**
-```bash
-./gradlew clean build
-```
-
-**Assemble debug APK:**
-```bash
-./gradlew assembleDebug
-```
-
-**Assemble release APK:**
-```bash
-./gradlew assembleRelease
-```
-
-**Install on connected device/emulator:**
-```bash
-./gradlew installDebug
+./gradlew assembleDebug          # Debug APK
+./gradlew assembleRelease        # Release APK (unsigned)
+./gradlew build                  # Full build
+./gradlew clean build            # Clean + full build
+./gradlew installDebug           # Install on connected device
 ```
 
 ## Testing
 
-### Run all tests:
 ```bash
-./gradlew test
+./gradlew testDebugUnitTest      # Unit tests (JVM)
+./gradlew test                   # All unit tests
+./gradlew connectedAndroidTest   # Instrumented tests (needs device/emulator)
 ```
 
-### Run unit tests only:
-```bash
-./gradlew testDebugUnitTest
-```
-
-### Run instrumented tests (requires device/emulator):
-```bash
-./gradlew connectedAndroidTest
-```
-
-### Run specific test class:
+Run a specific test:
 ```bash
 ./gradlew test --tests com.stonecode.cameracolorpallet.ExampleUnitTest
-```
-
-### Run instrumented test class:
-```bash
-./gradlew connectedAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.stonecode.cameracolorpallet.ExampleInstrumentedTest
 ```
 
 ## Project Structure
 
 ```
-app/
-├── src/
-│   ├── main/
-│   │   ├── java/com/stonecode/cameracolorpallet/  # Main Kotlin source files
-│   │   ├── res/                                     # Resources (layouts, drawables, values)
-│   │   └── AndroidManifest.xml
-│   ├── test/                                        # Unit tests (JVM)
-│   └── androidTest/                                 # Instrumented tests (Android)
-├── build.gradle.kts                                 # App-level build configuration
-└── proguard-rules.pro                               # ProGuard rules for release builds
+app/src/main/java/com/stonecode/cameracolorpallet/
+├── MainActivity.kt              # Entry point, camera permission handling, Compose host
+└── ui/
+    ├── screens/
+    │   ├── CameraScreen.kt      # Camera preview, capture, palette extraction
+    │   └── PermissionDeniedScreen.kt  # Permission request UI
+    └── theme/
+        ├── Color.kt             # Color definitions
+        ├── Theme.kt             # Material 3 theme (supports dynamic color)
+        └── Type.kt              # Typography
 ```
 
-## Architecture Notes
+## Architecture
 
-This is a fresh Android project template. As development progresses:
-- Main application code will be in `app/src/main/java/com/stonecode/cameracolorpallet/`
-- The app currently has no activities defined in the manifest - these will be added as the app is developed
-- UI layouts will be in `app/src/main/res/layout/`
-- The project follows the standard Android single-module structure
+- **Single Activity**: `MainActivity` manages camera permissions and hosts Compose UI
+- **CameraScreen**: Sets up CameraX preview + image capture, uses `Palette.from(bitmap)` to extract color swatches (Vibrant, Light Vibrant, Dark Vibrant, Muted, Light Muted, Dark Muted)
+- **No ViewModel yet**: State is managed directly in composables with `remember`/`mutableStateOf`
+- **No navigation library**: Simple conditional rendering based on permission state
 
-## Gradle Properties
+### Key data type
+`ColorInfo(color: Color, hex: String, name: String)` in `CameraScreen.kt` holds extracted palette entries.
 
-- **JVM heap**: 2GB (`-Xmx2048m`)
-- **AndroidX**: Enabled
-- **Kotlin code style**: Official
-- **Non-transitive R class**: Enabled (for smaller R classes)
+## CI/CD - GitHub Actions
+
+Two workflows in `.github/workflows/`:
+
+### `android-build.yml` - Continuous Integration
+- **Triggers**: Push to main/master/develop, PRs, manual dispatch
+- **Steps**: Unit tests -> Debug APK -> Release APK (unsigned)
+- **Artifacts**: `debug-apk` and `release-apk-unsigned` (30-day retention)
+- **Download APKs**: Go to Actions tab -> click run -> scroll to Artifacts
+
+### `release.yml` - Release Builds
+- **Triggers**: Version tags (`v*`), manual dispatch with version input
+- **Signing**: Uses repository secrets (see setup below)
+- **Creates GitHub Release** with APK attached on tag pushes
+
+### Setting up APK signing (for signed releases)
+Add these repository secrets in GitHub Settings -> Secrets -> Actions:
+1. `KEYSTORE_BASE64` - Base64-encoded keystore file (`base64 -w 0 your-keystore.jks`)
+2. `KEYSTORE_PASSWORD` - Keystore password
+3. `KEY_ALIAS` - Key alias name
+4. `KEY_PASSWORD` - Key password
+
+### Email notifications
+GitHub sends email notifications for workflow runs by default. To ensure you receive them:
+1. Go to GitHub Settings -> Notifications
+2. Enable **Actions** notifications
+3. Select "Send notifications for: All workflows" or "Only failures"
+
+### Installing APK on your phone
+1. Go to the **Actions** tab on GitHub
+2. Click the latest successful workflow run
+3. Download the `debug-apk` artifact
+4. Transfer to your phone (email it to yourself, Google Drive, USB, etc.)
+5. Enable "Install from unknown sources" if prompted
+6. Open the APK to install
+
+## Dependencies (gradle/libs.versions.toml)
+
+All versions are centralized in the version catalog:
+- **Core**: AndroidX Core KTX, AppCompat, Material
+- **Compose**: BOM-managed (UI, Material 3, Activity Compose, Lifecycle ViewModel Compose)
+- **CameraX**: camera-core, camera-camera2, camera-lifecycle, camera-view (v1.4.0)
+- **Image**: AndroidX Palette KTX
+- **Test**: JUnit, AndroidX Test, Espresso, Compose UI Test
+
+When adding dependencies, always update `gradle/libs.versions.toml` first, then reference via `libs.*` in `build.gradle.kts`.
+
+## Known Issues & Future Work
+
+- App needs a ViewModel layer to properly separate camera/palette logic from UI
+- No persistent storage for saved palettes
+- No share/export functionality for color palettes
+- No color naming beyond swatch type labels (e.g., actual color names like "Coral Red")
+- `LocalLifecycleOwner` usage in CameraScreen may need updating for newer Compose lifecycle APIs
 
 ## Development Environment
 
-This project is configured for development in Android Studio on WSL2 (Windows Subsystem for Linux).
-
-### Gradle Wrapper
-Always use the Gradle wrapper (`./gradlew`) instead of a system-installed Gradle to ensure version consistency.
-
-### On Windows (WSL2):
-The gradlew script is executable. If you encounter permission issues:
+Developed on WSL2. Always use the Gradle wrapper:
 ```bash
-chmod +x gradlew
+chmod +x gradlew   # If permission issues
+./gradlew <task>
 ```
-
-## Dependencies
-
-Current dependencies are minimal (starter template):
-- AndroidX Core KTX
-- AndroidX AppCompat
-- Material Design Components
-- JUnit (unit testing)
-- AndroidX Test (instrumented testing)
-- Espresso (UI testing)
-
-When adding new dependencies, update `gradle/libs.versions.toml` to maintain centralized version management.
