@@ -113,7 +113,7 @@ fun CameraScreen() {
             onClick = {
                 if (!isProcessing) {
                     isProcessing = true
-                    captureAndAnalyzeImage(imageCapture) { palette ->
+                    captureAndAnalyzeImage(context, imageCapture) { palette ->
                         colorPalette = palette
                         isProcessing = false
                     }
@@ -196,11 +196,12 @@ data class ColorInfo(
 )
 
 private fun captureAndAnalyzeImage(
+    context: android.content.Context,
     imageCapture: ImageCapture,
     onPaletteGenerated: (List<ColorInfo>) -> Unit
 ) {
     imageCapture.takePicture(
-        ContextCompat.getMainExecutor(imageCapture.targetRotation.let { imageCapture } as android.content.Context),
+        ContextCompat.getMainExecutor(context),
         object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val bitmap = imageProxyToBitmap(image)
