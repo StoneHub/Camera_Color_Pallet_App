@@ -1,11 +1,9 @@
 package com.stonecode.cameracolorpallet.ui.screens
 
-import android.graphics.Bitmap
-import android.graphics.Matrix
+import android.graphics.BitmapFactory
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -42,11 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.palette.graphics.Palette
+import com.stonecode.cameracolorpallet.palette.rgbIntToHex
+import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
@@ -60,6 +60,7 @@ fun CameraScreen() {
 
     var colorPalette by remember { mutableStateOf<List<ColorInfo>?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         val cameraProvider = suspendCoroutine<ProcessCameraProvider> { continuation ->
@@ -113,10 +114,19 @@ fun CameraScreen() {
             onClick = {
                 if (!isProcessing) {
                     isProcessing = true
-                    captureAndAnalyzeImage(context, imageCapture) { palette ->
-                        colorPalette = palette
-                        isProcessing = false
-                    }
+                    errorMessage = null
+                    captureAndAnalyzeImage(
+                        context = context,
+                        imageCapture = imageCapture,
+                        onPaletteGenerated = { palette ->
+                            colorPalette = palette
+                            isProcessing = false
+                        },
+                        onError = {
+                            errorMessage = "Could not capture colors. Try again."
+                            isProcessing = false
+                        }
+                    )
                 }
             },
             modifier = Modifier
@@ -129,6 +139,21 @@ fun CameraScreen() {
                 imageVector = Icons.Default.CameraAlt,
                 contentDescription = "Capture",
                 modifier = Modifier.size(32.dp)
+            )
+        }
+
+        errorMessage?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 112.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
     }
@@ -198,41 +223,37 @@ data class ColorInfo(
 private fun captureAndAnalyzeImage(
     context: android.content.Context,
     imageCapture: ImageCapture,
-    onPaletteGenerated: (List<ColorInfo>) -> Unit
+    onPaletteGenerated: (List<ColorInfo>) -> Unit,
+    onError: (ImageCaptureException) -> Unit
 ) {
+    val imageFile = File.createTempFile("palette-capture-", ".jpg", context.cacheDir)
+    val outputOptions = ImageCapture.OutputFileOptions.Builder(imageFile).build()
+
     imageCapture.takePicture(
+        outputOptions,
         ContextCompat.getMainExecutor(context),
-        object : ImageCapture.OnImageCapturedCallback() {
-            override fun onCaptureSuccess(image: ImageProxy) {
-                val bitmap = imageProxyToBitmap(image)
-                image.close()
+        object : ImageCapture.OnImageSavedCallback {
+            override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                imageFile.delete()
+
+                if (bitmap == null) {
+                    onPaletteGenerated(emptyList())
+                    return
+                }
 
                 Palette.from(bitmap).generate { palette ->
-                    palette?.let {
-                        val colors = extractColors(it)
-                        onPaletteGenerated(colors)
-                    }
+                    val colors = palette?.let(::extractColors).orEmpty()
+                    onPaletteGenerated(colors)
                 }
             }
 
             override fun onError(exception: ImageCaptureException) {
-                exception.printStackTrace()
+                imageFile.delete()
+                onError(exception)
             }
         }
     )
-}
-
-private fun imageProxyToBitmap(image: ImageProxy): Bitmap {
-    val buffer = image.planes[0].buffer
-    val bytes = ByteArray(buffer.remaining())
-    buffer.get(bytes)
-
-    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-
-    val matrix = Matrix()
-    matrix.postRotate(image.imageInfo.rotationDegrees.toFloat())
-
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }
 
 private fun extractColors(palette: Palette): List<ColorInfo> {
@@ -241,7 +262,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.vibrantSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Vibrant"
         ))
     }
@@ -249,7 +270,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.lightVibrantSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Light Vibrant"
         ))
     }
@@ -257,7 +278,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.darkVibrantSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Dark Vibrant"
         ))
     }
@@ -265,7 +286,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.mutedSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Muted"
         ))
     }
@@ -273,7 +294,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.lightMutedSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Light Muted"
         ))
     }
@@ -281,7 +302,7 @@ private fun extractColors(palette: Palette): List<ColorInfo> {
     palette.darkMutedSwatch?.let {
         colors.add(ColorInfo(
             color = Color(it.rgb),
-            hex = "#${Integer.toHexString(it.rgb).substring(2).uppercase()}",
+            hex = rgbIntToHex(it.rgb),
             name = "Dark Muted"
         ))
     }
