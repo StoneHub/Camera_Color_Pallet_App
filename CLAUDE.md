@@ -75,16 +75,10 @@ Two workflows in `.github/workflows/`:
 - **Download APKs**: Go to Actions tab -> click run -> scroll to Artifacts
 
 ### `release.yml` - Release Builds
-- **Triggers**: Version tags (`v*`), manual dispatch with version input
-- **Signing**: Uses repository secrets (see setup below)
-- **Creates GitHub Release** with APK attached on tag pushes
-
-### Setting up APK signing (for signed releases)
-Add these repository secrets in GitHub Settings -> Secrets -> Actions:
-1. `KEYSTORE_BASE64` - Base64-encoded keystore file (`base64 -w 0 your-keystore.jks`)
-2. `KEYSTORE_PASSWORD` - Keystore password
-3. `KEY_ALIAS` - Key alias name
-4. `KEY_PASSWORD` - Key password
+- **Calls** the shared `StoneHub/fdroid` android-release workflow, which builds the release APK, signs it with this app's own key and checks the signer against the pinned `cert-sha256`, the versionName against the tag and the versionCode against the previous release
+- **Triggers**: Version tags (`vX.Y.Z`, equal to `versionName`) publish a GitHub release with the signed APK; manual dispatch and PRs that change `release.yml` do a dry run (no release)
+- **Signing**: Repo secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, set by `scripts/app-key.sh` in `StoneHub/fdroid` (the key is also kept in the MacBook Pro Keychain). Never replace the key once a release exists.
+- **Store listing**: `fastlane/metadata/android/en-US/` feeds Monroe's F-Droid repo
 
 ### Email notifications
 GitHub sends email notifications for workflow runs by default. To ensure you receive them:

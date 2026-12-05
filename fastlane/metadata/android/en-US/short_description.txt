@@ -1,0 +1,1 @@
+Point the camera at a scene and get its dominant colors with hex codes
