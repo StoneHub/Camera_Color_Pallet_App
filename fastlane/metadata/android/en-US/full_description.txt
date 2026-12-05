@@ -1,0 +1,7 @@
+<p>Camera Color Palette shows a live camera preview. Tap the capture button and the app takes a photo and extracts its color palette with the AndroidX Palette library.</p>
+<p>The palette card lists each swatch the photo produces, with a color sample and its hex code:</p>
+<ul>
+<li>Vibrant, Light Vibrant and Dark Vibrant</li>
+<li>Muted, Light Muted and Dark Muted</li>
+</ul>
+<p>Swatches that a photo does not produce are left out. The photo is processed on the device and is not uploaded or saved; the only permission the app asks for is the camera.</p>
